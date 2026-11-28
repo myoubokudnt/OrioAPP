@@ -1,0 +1,1 @@
+{"name":"caderno-de-cozinha","private":true,"type":"module","scripts":{"build":"node scripts/build.mjs","test":"node --test tests/calculos.test.js"}}

@@ -1,0 +1,65 @@
+name: Validar e publicar no Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cozinha-pages
+  cancel-in-progress: false
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: teste_ci
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGDATABASE: postgres
+      PGPASSWORD: teste_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/calculos.test.js
+      - run: psql -v ON_ERROR_STOP=1 -f tests/auth-ci.sql -f supabase/schema.sql -f tests/fluxo.sql
+  build:
+    needs: validar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Preparar cliente Supabase da distribuição oficial
+        run: |
+          mkdir -p vendor-build
+          npm pack @supabase/supabase-js@2.57.4 --pack-destination vendor-build --silent
+          tar -xzf vendor-build/supabase-supabase-js-2.57.4.tgz -C vendor-build
+      - run: npm run build
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://whmnsrakvjrlypteifzw.supabase.co' }}
+          SUPABASE_PUBLIC_KEY: ${{ vars.SUPABASE_PUBLIC_KEY || 'sb_publishable_lhUVslu1oHp3Duq9VZ-jAg_dFSVswtO' }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
