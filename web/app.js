@@ -49,7 +49,7 @@ function draw() {
 }
 function alerts() {
   const alerts = db.alertas.filter(a => !a.visto).sort((a, b) => b.criado.localeCompare(a.criado));
-  modal('Avisos de preço', form('limite', number('Variação mínima do custo da receita (%)', 'limite', db.config[0].limite), 'Salvar limite') + (alerts.map(a => `<article class="card"><h3>${esc(one('receitas', a.receita)?.nome)}</h3><small>${esc(one('insumos', a.insumo)?.nome)} · ${new Date(a.criado).toLocaleDateString('pt-BR')}</small><p>Custo da receita: ${money(a.anterior)} → ${money(a.novo)} (${num(a.variacao)}%)</p><p>Sugestão para a receita inteira: ${money(a.sugerido_ant)} → ${money(a.sugerido_novo)}</p>${a.real_pct != null && a.real_pct < a.desejada ? `<p class="warn">Preço fixo abaixo da meta. Acréscimo real ${num(a.real_pct)}%, desejado ${num(a.desejada)}%.</p>` : ''}${button('Marcar como visto', 'visto', a.id)}</article>`).join('') || empty('Nenhum aviso pendente.')));
+  modal('Avisos de preço', form('limite', number('Variação mínima do custo da receita (%)', 'limite', db.config[0].limite), 'Salvar limite') + (alerts.map(a => `<article class="card"><h3>${esc(one('receitas', a.receita)?.nome)}</h3><small>${esc(one('insumos', a.insumo)?.nome)} · ${new Date(a.criado).toLocaleDateString('pt-BR')}</small><p>Custo da receita: ${money(a.anterior)} → ${money(a.novo)} (${num(a.variacao)}%)</p><p>Sugestão para a receita inteira: ${money(a.sugerido_ant)} → ${money(a.sugerido_novo)}</p>${a.real_pct != null && a.real_pct < a.desejada ? `<p class="warn">Preço fixo abaixo da meta. Acréscimo real ${num(a.real_pct)}%, desejado ${num(a.desejada)}%.</p>` : ''}${button('Marcar como visto', 'visto', a.id)} ${button('Apagar', 'apagar-alerta', a.id)}</article>`).join('') || empty('Nenhum aviso pendente.')));
 }
 async function rpc(name, args) {
   const {
@@ -116,6 +116,12 @@ async function save(action, data) {
     if (!(await refresh(v))) return;
     request = null;
     $('#editor').close();
+    if (action === 'apagar') {
+      notice(data.tipo === 'gas' ? 'Configuração de gás restaurada.' : 'Registro apagado.');
+      if (data.tipo === 'origem') commerceAction('origens');
+      if (data.tipo === 'alerta') alerts();
+      return;
+    }
     notice(action === 'insumo' ? `Insumo salvo. ${result.avisos} aviso(s) de preço gerado(s).` : 'Dados salvos.');
     if (action === 'insumo' && result.avisos > 0 || action === 'visto' || action === 'limite') alerts();
     if (action === 'origem') commerceAction('origens');
@@ -157,6 +163,23 @@ document.addEventListener('click', async e => {
     return;
   }
   if (!ready) return;
+  if (act.startsWith('apagar-')) {
+    const tipo = act.slice(7);
+    const perguntas = {
+      insumo: () => 'Apagar o insumo “' + one('insumos', id).nome + '”, seu histórico de preços e seus avisos?',
+      receita: () => 'Apagar a receita “' + one('receitas', id).nome + '”, sua lista de ingredientes e seus avisos? As vendas anteriores mantêm o custo registrado.',
+      origem: () => 'Apagar a origem “' + one('origens', id).nome + '”? As vendas anteriores mantêm o nome da origem.',
+      pedido: () => 'Apagar o pedido de ' + one('pedidos', id).cliente + ' e todos os seus itens?',
+      venda: () => 'Apagar a venda de ' + one('vendas', id).cliente + ' e seus itens? O valor e o custo sairão dos totais. O pedido não voltará para a agenda.',
+      historico: () => 'Apagar esta alteração do histórico? O preço atual do insumo será mantido.',
+      alerta: () => 'Apagar este aviso de preço?',
+      gas: () => 'Limpar o preço do gás e restaurar o peso e os consumos padrão? As vendas anteriores mantêm o custo registrado.'
+    };
+    if (perguntas[tipo] && window.confirm(perguntas[tipo]())) {
+      await save('apagar', { tipo, id: id || null });
+    }
+    return;
+  }
   if (act === 'page') {
     page = id;
     draw();

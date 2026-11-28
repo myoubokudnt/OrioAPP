@@ -417,3 +417,8 @@ progress {
   display:none!important;
 }
 
+
+button[data-act^="apagar-"] {
+  color: #923329;
+  border-color: #d9b8b0;
+}

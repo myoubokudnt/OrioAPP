@@ -39,6 +39,37 @@ begin
  'min_forno',0,'outros',4,'margem',75,'itens',jsonb_build_array(jsonb_build_object('id',s,'qtd',500,'un','ml'))),gen_random_uuid());
  if not exists(select from public.venda_itens where venda=p and nome='Creme' and rendimento=2 and gas=3.75 and total=5.75)
  then raise exception 'Edição posterior alterou venda antiga'; end if;
+
+ -- Dados sintéticos dentro da transação revertida ao final do teste.
+ perform public.cozinha_salvar('pedido',args,gen_random_uuid());
+ begin
+   perform public.cozinha_salvar('apagar',jsonb_build_object('tipo','receita','id',r),gen_random_uuid());
+   raise exception 'Teste: receita em pedido aberto foi apagada';
+ exception when raise_exception then
+   if sqlerrm not like 'Esta receita está em um pedido agendado%' then raise; end if;
+ end;
+ begin
+   perform public.cozinha_salvar('apagar',jsonb_build_object('tipo','insumo','id',s),gen_random_uuid());
+   raise exception 'Teste: insumo em uso foi apagado';
+ exception when raise_exception then
+   if sqlerrm not like 'Remova este insumo%' then raise; end if;
+ end;
+ perform public.cozinha_salvar('apagar',jsonb_build_object('tipo','pedido','id',(select id from public.pedidos where not vendido)),gen_random_uuid());
+ perform public.cozinha_salvar('apagar',jsonb_build_object('tipo','alerta','id',(select id from public.alertas limit 1)),gen_random_uuid());
+ perform public.cozinha_salvar('apagar',jsonb_build_object('tipo','historico','id',(select id from public.historico limit 1)),gen_random_uuid());
+ perform public.cozinha_salvar('apagar',jsonb_build_object('tipo','receita','id',r),gen_random_uuid());
+ perform public.cozinha_salvar('apagar',jsonb_build_object('tipo','insumo','id',s),gen_random_uuid());
+ perform public.cozinha_salvar('apagar',jsonb_build_object('tipo','origem','id',o),gen_random_uuid());
+ perform public.cozinha_salvar('apagar','{"tipo":"gas"}',gen_random_uuid());
+ if exists(select from public.config where preco<>0 or peso<>13) or exists(select from public.receitas where id=r)
+ or exists(select from public.insumos where id=s) or exists(select from public.origens where id=o)
+ or not exists(select from public.vendas where id=p and origem_nome='iFood')
+ or not exists(select from public.venda_itens where venda=p and total=5.75) then raise exception 'Falha ao preservar o histórico de vendas'; end if;
+ token:=gen_random_uuid();
+ perform public.cozinha_salvar('apagar',jsonb_build_object('tipo','venda','id',p),token);
+ perform public.cozinha_salvar('apagar',jsonb_build_object('tipo','venda','id',p),token);
+ if exists(select from public.vendas where id=p) or exists(select from public.pedidos where id=p)
+ or exists(select from public.venda_itens where venda=p) or (select count(*) from public.vendas)<>1 then raise exception 'Falha ao excluir venda'; end if;
  if has_table_privilege('authenticated','public.venda_itens','UPDATE') or has_table_privilege('authenticated','public.venda_itens','INSERT')
  or has_function_privilege('anon','public.cozinha_salvar(text,jsonb,uuid)','EXECUTE') then raise exception 'Permissões incorretas'; end if;
 end $$;
