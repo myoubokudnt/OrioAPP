@@ -13,13 +13,31 @@ begin
  perform public.cozinha_salvar('receita',jsonb_build_object('nome','Creme','rendimento',2,'minutos',60,'perfil','tipico',
  'min_forno',30,'outros',1,'margem',100,'fixo',4,'itens',jsonb_build_array(jsonb_build_object('id',s,'qtd',100,'un','ml'))),gen_random_uuid());
  select id into strict r from public.receitas;
- args:=jsonb_build_object('cliente','Cliente','dia','2026-03-15','endereco','Rua A','telefone','123','origem',o,
+ args:=jsonb_build_object('cliente','Cliente','dia','2026-03-15','origem',o,
  'itens',jsonb_build_array(jsonb_build_object('id',r,'qtd',3,'preco',4)));
  perform public.cozinha_salvar('pedido',args,token);
  perform public.cozinha_salvar('pedido',args,token);
- select id into strict p from public.pedidos;
+ select id into strict p from public.pedidos where endereco='' and telefone='';
+ perform public.cozinha_salvar('pedido',args || jsonb_build_object('id',p,'revisao',1,'cliente','Cliente editado',
+   'endereco','Rua B','telefone','456','notas','Sem açúcar','itens',jsonb_build_array(jsonb_build_object('id',r,'qtd',2,'preco',7))),gen_random_uuid());
+ if not exists(select from public.pedidos where id=p and revisao=2 and endereco='Rua B' and telefone='456' and notas='Sem açúcar')
+ or not exists(select from public.pedido_itens where pedido=p and qtd=2 and preco=7) then raise exception 'Falha ao editar pedido'; end if;
+ begin
+   perform public.cozinha_salvar('pedido',args||jsonb_build_object('id',p,'revisao',1),gen_random_uuid());
+   raise exception 'Aceitou revisão antiga';
+ exception when raise_exception then
+   if sqlerrm not like 'O pedido foi alterado%' then raise; end if;
+ end;
+ perform public.cozinha_salvar('pedido',args||jsonb_build_object('id',p,'revisao',2),gen_random_uuid());
+ if not exists(select from public.pedidos where id=p and revisao=3 and endereco='' and telefone='') then raise exception 'Falha ao limpar contatos'; end if;
  perform public.cozinha_salvar('vender',jsonb_build_object('id',p),gen_random_uuid());
  perform public.cozinha_salvar('vender',jsonb_build_object('id',p),gen_random_uuid());
+ begin
+   perform public.cozinha_salvar('pedido',args||jsonb_build_object('id',p,'revisao',3),gen_random_uuid());
+   raise exception 'Aceitou edição após a venda';
+ exception when raise_exception then
+   if sqlerrm not like 'O pedido foi alterado%' then raise; end if;
+ end;
  if not exists(select from public.venda_itens where ingredientes=1 and gas=3.75 and total=5.75 and por_porcao*qtd=8.625 and preco*qtd=12)
  then raise exception 'Falha na conversão ou no snapshot'; end if;
  perform public.cozinha_salvar('insumo',jsonb_build_object('id',s,'nome','Leite','un','L','preco',20,'qtd',1,'por_caixa',1),gen_random_uuid());

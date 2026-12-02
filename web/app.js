@@ -262,6 +262,7 @@ document.addEventListener('submit', async e => {
   const d = values(f);
   delete d.id;
   if (f.dataset.id) d.id = f.dataset.id;
+  if (action === 'pedido' && f.dataset.id) d.revisao = Number(f.dataset.revisao);
   if (action === 'insumo' && d.un !== 'caixa') d.por_caixa = 1;
   if (['receita', 'pedido', 'avulsa'].includes(action)) {
     d.itens = lines(f);
